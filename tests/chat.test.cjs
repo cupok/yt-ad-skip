@@ -73,6 +73,90 @@ test('scheduled chat opening is cancelled when fullscreen is exited', async () =
     assert.equal(h.timers.size, 0);
 });
 
+for (const duringInput of [false, true]) {
+    test(`an ad beginning ${duringInput ? 'while the input loads' : 'before chat opens'} defers the prompt`, async () => {
+        const h = loadContent();
+        h.fullscreen();
+        const open = h.mount(h.SELECTORS.open, new h.HTMLElement('button'));
+        const input = new h.HTMLTextAreaElement();
+        let submissions = 0;
+        input.addEventListener('keydown', () => submissions++);
+        h.setChat([]);
+        h.extension.start(h.video());
+        if (duringInput) await h.advance(1000);
+        h.mount(h.SELECTORS.ad, new h.HTMLElement());
+        h.mount(h.SELECTORS.input, input);
+        if (duringInput) h.observers.find(observer => observer.options.childList).notify();
+        await h.advance(10000);
+        assert.equal(open.clickCount, duringInput ? 1 : 0);
+        assert.equal(submissions, 0);
+        assert.equal(h.extension.state.chatOpenAttemptCount, 0);
+        h.mount(h.SELECTORS.ad, null);
+        await h.advance(2000);
+        assert.equal(open.clickCount, 1);
+        assert.equal(submissions, 1);
+    });
+}
+
+test('navigation cancels a chat request deferred by an ad', async () => {
+    const h = loadContent();
+    h.fullscreen();
+    const open = h.mount(h.SELECTORS.open, new h.HTMLElement('button'));
+    h.mount(h.SELECTORS.ad, new h.HTMLElement());
+    h.extension.start(h.video());
+    await h.advance(1000);
+    h.extension.reset();
+    h.mount(h.SELECTORS.ad, null);
+    await h.advance(5000);
+    assert.equal(open.clickCount, 0);
+    assert.equal(h.timers.size, 0);
+});
+
+test('two completed mid-roll ad breaks keep the original chat answer and submit only once', async () => {
+    const h = loadContent();
+    h.fullscreen();
+    const open = h.mount(h.SELECTORS.open, new h.HTMLElement('button'));
+    h.mount(h.SELECTORS.close, new h.HTMLElement('button'));
+    const input = h.mount(h.SELECTORS.input, new h.HTMLTextAreaElement());
+    let submissions = 0;
+    input.addEventListener('keydown', () => submissions++);
+    const chat = h.setChat([]);
+    const video = h.mount('video', h.video({ currentTime: 10 }));
+    await h.extension.init();
+    video.dispatchEvent(new h.Event('play'));
+    await h.advance(1000);
+    h.setChat([{ text: '[SPONSOR] (0:30 – 1:00)', times: [30, 60] }]);
+    h.observers.find(observer => observer.target === chat).notify();
+    await h.advance(6200);
+    const segments = h.extension.state.segments;
+
+    for (let ad = 1; ad <= 2; ad++) {
+        h.mount(h.SELECTORS.ad, new h.HTMLElement());
+        video.currentSrc = `video:ad-${ad}`;
+        video.duration = 600;
+        video.currentTime = 45;
+        video.dispatchEvent(new h.Event('emptied'));
+        video.dispatchEvent(new h.Event('play'));
+        await h.advance(10000);
+        assert.equal(video.currentTime, 45, 'the ad is never sought using sponsor timestamps');
+        h.mount(h.SELECTORS.ad, null);
+        video.currentSrc = `video:content-${ad}`;
+        video.currentTime = 10;
+        video.dispatchEvent(new h.Event('emptied'));
+        video.dispatchEvent(new h.Event('play'));
+        h.window.dispatchEvent(new h.Event('yt-navigate-finish'));
+        await h.advance(5000);
+        assert.equal(h.extension.state.runId, 0);
+        assert.equal(h.extension.state.segments, segments);
+        assert.equal(open.clickCount, 1);
+        assert.equal(submissions, 1);
+    }
+    video.currentTime = 45;
+    video.dispatchEvent(new h.Event('timeupdate'));
+    await h.advance(5000);
+    assert.equal(video.currentTime, 60, 'sponsor skipping still works after ads');
+});
+
 test('a stale scheduled chat callback cannot open chat on the next video', () => {
     const h = loadContent({ debug: true });
     h.fullscreen();

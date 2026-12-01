@@ -10,6 +10,27 @@ function setup(options) {
     return h;
 }
 
+test('an ad suspends a pending skip and blocks shortcuts even before another media event', async () => {
+    const h = setup();
+    h.extension.bindShortcuts();
+    h.extension.updateSkipButton(h.player);
+    await h.advance(4000);
+    h.mount(h.SELECTORS.ad, new h.HTMLElement());
+    const shortcut = new h.Event('keydown', { code: 'ArrowRight', altKey: true });
+    h.document.dispatchEvent(shortcut);
+    assert.equal(shortcut.defaultPrevented, false);
+    await h.advance(10000);
+    assert.equal(h.player.currentTime, 45);
+    assert.equal(h.extension.button.style.display, 'none');
+    assert.equal(h.timers.size, 0);
+    h.mount(h.SELECTORS.ad, null);
+    h.extension.updateSkipButton(h.player);
+    await h.advance(4999);
+    assert.equal(h.player.currentTime, 45);
+    await h.advance(1);
+    assert.equal(h.player.currentTime, 60);
+});
+
 for (const [time, visible] of [[29.99, false], [30, true], [59.99, true], [60, false], [90, true], [120, false]]) {
     test(`cancel control is ${visible ? 'visible' : 'hidden'} at ${time} seconds`, () => {
         const h = setup();

@@ -16,7 +16,7 @@ independent of network access, real waiting, and an installed extension.
 | --- | --- |
 | `content.test.cjs` | English, Ukrainian, and Russian; language fallbacks; sponsor markers; existing answer exclusion; saved settings and live updates |
 | `fundraising.test.cjs` | Fundraising prompts and labels in all three languages; mixed sponsor/fundraising answers; history exclusion; invalid ranges; auto-skip cancellation; automatic and keyboard skipping; response-driven chat closure |
-| `player.test.cjs` | Existing and future video discovery; fullscreen and readiness gates; short and live videos; listener deduplication; source changes; navigation and cleanup; initialization |
+| `player.test.cjs` | Existing and future video discovery; fullscreen and readiness gates; short and live videos; listener deduplication; same-video source changes; pre-roll ads; navigation and cleanup; initialization |
 | `chat.test.cjs` | Element waiting and timeouts; chat retries; text and editable inputs; prompt submission; streamed answer debouncing; stale async work; timestamp parsing; delayed chat closure; complete playback-to-skip flow |
 | `skipping.test.cjs` | Segment boundaries; continuous fill animation setup and cleanup; live countdown; pausing and resuming with the remaining delay; paused seeking and cancellation; cancel-button reuse and recreation; cancellation per segment and video; configured duration; stale timer protection; automatic skips; duration clamping; Mac and Windows shortcuts; editable focus protection |
 | `logging.test.cjs` | Saved and live debug toggles; independent file logging; levels and metadata; safe serialization; size/depth limits; delivery failures; throttling; global error capture |
@@ -70,3 +70,52 @@ Record which checks passed and whether a live installed-extension check was
 performed. A focused parser fix can be validated with regression tests and a
 Chrome fixture when its live AI response cannot be reproduced; changes to
 YouTube selectors still need a check against the current page.
+
+## Reproducing ad source changes without waiting for an ad
+
+Run the deterministic regression tests with:
+
+```sh
+node --test tests/player.test.cjs tests/chat.test.cjs tests/skipping.test.cjs
+```
+
+They simulate repeated content/ad source changes, including empty sources and
+new content blob URLs. They check that chat opens and submits once, segments
+and cancellations survive, long ads cannot start chat, a request waits if an ad
+begins while its input loads, and countdowns and keyboard shortcuts cannot seek
+an ad. Navigation to another video still clears the previous run.
+
+For a hands-on check, reload the unpacked extension, refresh a YouTube watch tab,
+enter fullscreen, and let the extension submit its request and close chat. In
+that tab's DevTools Console, select **YT Ad Skip's content-script context** in
+the execution-context dropdown (usually labelled `top` initially), then run the
+snippet below. The override must run in the extension's isolated world; using
+the page's `top` context will not change what the content script sees.
+
+```js
+(() => {
+    const video = document.querySelector('video');
+    if (!video) throw new Error('Open a YouTube watch video first.');
+    const original = Object.getOwnPropertyDescriptor(video, 'currentSrc');
+    try {
+        for (const source of ['blob:simulated-ad-1', '', 'blob:simulated-ad-2']) {
+            Object.defineProperty(video, 'currentSrc', { configurable: true, value: source });
+            video.dispatchEvent(new Event('emptied'));
+            video.dispatchEvent(new Event('loadedmetadata'));
+            video.dispatchEvent(new Event('play'));
+        }
+    } finally {
+        if (original) Object.defineProperty(video, 'currentSrc', original);
+        else delete video.currentSrc;
+        video.dispatchEvent(new Event('emptied'));
+        video.dispatchEvent(new Event('play'));
+    }
+})();
+```
+
+This temporarily overrides the reported source and dispatches media events; it
+does not load an ad or change the actual media source. With the fix, chat should
+stay closed and no new request should be sent. Repeat it, then navigate to a
+different eligible video and confirm that video gets its own request. This is a
+source-lifecycle simulation, not verification of real ad playback or ad markers.
+Real pre-roll/mid-roll behavior still needs checking when YouTube serves an ad.
