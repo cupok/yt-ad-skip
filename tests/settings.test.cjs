@@ -11,13 +11,16 @@ vm.runInContext(settingsSource, context);
 const { DEFAULTS, FIELDS, normalize } = context.YtAdSkipSettings;
 
 test('missing, malformed, and partial stored settings preserve existing defaults', () => {
-    assert.equal(DEFAULTS.closeDelay, 5000);
+    assert.equal(DEFAULTS.closeDelay, 3000);
+    assert.equal(DEFAULTS.autoSkipDelay, 3000);
+    assert.equal(normalize({ closeDelay: 5000 }).closeDelay, 5000);
+    assert.equal(normalize({ autoSkipDelay: 5000 }).autoSkipDelay, 5000);
     assert.equal(normalize({ closeDelay: 10000 }).closeDelay, 10000);
     for (const input of [undefined, null, 'bad data', []]) {
         assert.equal(JSON.stringify(normalize(input)), JSON.stringify(DEFAULTS));
     }
     assert.equal(normalize({ closeDelay: 2500 }).closeDelay, 2500);
-    assert.equal(normalize({ closeDelay: 2500 }).autoSkipDelay, 5000);
+    assert.equal(normalize({ closeDelay: 2500 }).autoSkipDelay, 3000);
 });
 
 test('out-of-range and nonnumeric delay values cannot reach timers', () => {

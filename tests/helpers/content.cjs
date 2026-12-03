@@ -8,6 +8,7 @@ const root = path.join(__dirname, '..', '..');
 const source = fs.readFileSync(path.join(root, 'content.js'), 'utf8');
 const settingsSource = fs.readFileSync(path.join(root, 'settings.js'), 'utf8');
 const SELECTORS = {
+    ad: '#movie_player.ad-showing, #movie_player.ad-interrupting',
     chat: '[data-target-id="youchat_messages_section"]',
     open: 'ytd-watch-flexy[fullscreen] .you-chat-entrypoint-button button',
     close: 'ytd-watch-flexy[fullscreen] #visibility-button button',

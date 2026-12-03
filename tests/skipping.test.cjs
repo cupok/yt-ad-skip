@@ -10,6 +10,27 @@ function setup(options) {
     return h;
 }
 
+test('an ad suspends a pending skip and blocks shortcuts even before another media event', async () => {
+    const h = setup();
+    h.extension.bindShortcuts();
+    h.extension.updateSkipButton(h.player);
+    await h.advance(2000);
+    h.mount(h.SELECTORS.ad, new h.HTMLElement());
+    const shortcut = new h.Event('keydown', { code: 'ArrowRight', altKey: true });
+    h.document.dispatchEvent(shortcut);
+    assert.equal(shortcut.defaultPrevented, false);
+    await h.advance(10000);
+    assert.equal(h.player.currentTime, 45);
+    assert.equal(h.extension.button.style.display, 'none');
+    assert.equal(h.timers.size, 0);
+    h.mount(h.SELECTORS.ad, null);
+    h.extension.updateSkipButton(h.player);
+    await h.advance(2999);
+    assert.equal(h.player.currentTime, 45);
+    await h.advance(1);
+    assert.equal(h.player.currentTime, 60);
+});
+
 for (const [time, visible] of [[29.99, false], [30, true], [59.99, true], [60, false], [90, true], [120, false]]) {
     test(`cancel control is ${visible ? 'visible' : 'hidden'} at ${time} seconds`, () => {
         const h = setup();
@@ -27,14 +48,14 @@ test('the cancel button shows countdown progress and reuses the existing button'
     const animation = button.animations[0];
     assert.equal(animation.keyframes[0].backgroundSize, '0% 100%');
     assert.equal(animation.keyframes[1].backgroundSize, '100% 100%');
-    assert.equal(animation.options.duration, 5000);
+    assert.equal(animation.options.duration, 3000);
     assert.equal(animation.options.easing, 'linear');
-    await h.advance(2500);
+    await h.advance(1500);
     h.extension.updateSkipButton(h.player);
     assert.equal(h.extension.button, button);
     assert.equal(button.animations.length, 1);
     assert.equal(animation.playState, 'running');
-    assert.equal(button.textContent, 'Cancel auto-skip (3s)');
+    assert.equal(button.textContent, 'Cancel auto-skip (2s)');
     assert.equal(h.container.children.length, 1);
 });
 
@@ -58,13 +79,13 @@ test('pausing freezes the fill and exact remaining delay, then resumes without r
     h.player.dispatchEvent(new h.Event('pause'));
     assert.equal(animation.playState, 'paused');
     assert.equal(animation.currentTime, 1250);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (4s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (2s)');
     assert.equal(h.timers.size, 0);
     await h.advance(10000);
     h.player.dispatchEvent(new h.Event('timeupdate'));
     assert.equal(h.player.currentTime, 45);
     assert.equal(animation.currentTime, 1250);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (4s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (2s)');
     h.player.paused = false;
     h.player.dispatchEvent(new h.Event('play'));
     oldTick();
@@ -72,7 +93,7 @@ test('pausing freezes the fill and exact remaining delay, then resumes without r
     assert.equal(animation.currentTime, 1250);
     assert.equal(h.extension.button.animations.length, 1);
     assert.equal(h.timers.size, 1);
-    await h.advance(3749);
+    await h.advance(1749);
     assert.equal(h.player.currentTime, 45);
     await h.advance(1);
     assert.equal(h.player.currentTime, 60);
@@ -93,7 +114,7 @@ test('a segment discovered while paused waits for playback before starting its c
     assert.equal(h.player.currentTime, 45);
     h.player.paused = false;
     h.player.dispatchEvent(new h.Event('play'));
-    await h.advance(4999);
+    await h.advance(2999);
     assert.equal(h.player.currentTime, 45);
     await h.advance(1);
     assert.equal(h.player.currentTime, 60);
@@ -104,7 +125,7 @@ test('repeated pause and play events preserve elapsed time across multiple pause
     h.extension.bindPlayerEvents(h.player);
     h.extension.updateSkipButton(h.player);
     for (let i = 0; i < 2; i++) {
-        await h.advance(1500);
+        await h.advance(500);
         h.player.paused = true;
         h.player.dispatchEvent(new h.Event('pause'));
         await h.advance(10000);
@@ -126,7 +147,7 @@ test('repeated pause and play events preserve elapsed time across multiple pause
 test('an expiring timer cannot skip a paused video even before its pause event arrives', async () => {
     const h = setup();
     h.extension.updateSkipButton(h.player);
-    await h.advance(4999);
+    await h.advance(2999);
     h.player.paused = true;
     await h.advance(10001);
     assert.equal(h.player.currentTime, 45);
@@ -166,12 +187,12 @@ test('seeking to another segment while paused starts a fresh frozen countdown', 
     assert.equal(oldAnimation.playState, 'idle');
     assert.equal(animation.playState, 'paused');
     assert.equal(animation.currentTime, 0);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
     await h.advance(10000);
     assert.equal(h.player.currentTime, 100);
     h.player.paused = false;
     h.player.dispatchEvent(new h.Event('play'));
-    await h.advance(4999);
+    await h.advance(2999);
     assert.equal(h.player.currentTime, 100);
     await h.advance(1);
     assert.equal(h.player.currentTime, 120);
@@ -259,8 +280,8 @@ test('automatic seeking is clamped to the video duration', async () => {
     h.extension.settings.minVideoLength = 0;
     h.player.duration = 50;
     h.extension.updateSkipButton(h.player);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
-    await h.advance(5000);
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 50);
 });
 
@@ -271,7 +292,7 @@ for (const [length, eligible] of [[15, false], [19.999, false], [20, true], [21,
         h.player.currentTime = 31;
         h.extension.updateSkipButton(h.player);
         assert.equal(h.extension.button?.style.display === 'block', eligible);
-        await h.advance(5000);
+        await h.advance(3000);
         assert.equal(h.player.currentTime, eligible ? 30 + length : 31);
     });
 }
@@ -280,7 +301,7 @@ test('segment minimum uses the full range rather than the remaining playback tim
     const h = setup();
     h.player.currentTime = 55;
     h.extension.updateSkipButton(h.player);
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 60);
 });
 
@@ -291,7 +312,7 @@ test('segment minimum uses the range clamped to the video end', async () => {
     h.extension.setSegments([{ start: 585, end: 630 }]);
     h.extension.updateSkipButton(h.player);
     assert.equal(h.timers.size, 0);
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 590);
 });
 
@@ -301,7 +322,7 @@ test('zero length limits allow short videos and short segments', async () => {
     h.player.duration = 60;
     h.extension.setSegments([{ start: 40, end: 50 }]);
     h.extension.updateSkipButton(h.player);
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 50);
 });
 
@@ -323,7 +344,7 @@ for (const key of ['minVideoLength', 'minSegmentLength']) {
         assert.equal(h.player.currentTime, 45);
         h.changeSettings({ [key]: 0 });
         assert.equal(h.extension.button.style.display, 'block');
-        await h.advance(5000);
+        await h.advance(3000);
         assert.equal(h.player.currentTime, 60);
     });
 }
@@ -334,7 +355,7 @@ test('cancel labels show the countdown rather than the segment end time', () => 
     h.player.currentTime = 3600;
     h.extension.setSegments([{ start: 3500, end: 3665 }]);
     h.extension.updateSkipButton(h.player);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
 });
 
 test('a disconnected button is recreated and missing player containers are tolerated', () => {
@@ -354,7 +375,7 @@ test('a disconnected button is recreated and missing player containers are toler
 test('auto-skip waits for its delay and time updates do not restart it', async () => {
     const h = setup();
     h.extension.updateSkipButton(h.player);
-    await h.advance(3000);
+    await h.advance(1000);
     h.player.currentTime = 48;
     h.extension.updateSkipButton(h.player);
     assert.equal(h.timers.size, 1);
@@ -391,12 +412,12 @@ test('leaving a sponsor segment hides the button and cancels its timer', () => {
 test('entering another sponsor segment replaces the previous auto-skip timer', async () => {
     const h = setup();
     h.extension.updateSkipButton(h.player);
-    await h.advance(3000);
+    await h.advance(1000);
     h.player.currentTime = 100;
     h.extension.updateSkipButton(h.player);
     await h.advance(2000);
     assert.equal(h.player.currentTime, 100);
-    await h.advance(3000);
+    await h.advance(1000);
     assert.equal(h.player.currentTime, 120);
 });
 
@@ -460,16 +481,14 @@ test('shortcuts can find the current video when no active player is cached', () 
 test('countdown text updates every second without player events and expires into a skip', async () => {
     const h = setup();
     h.extension.updateSkipButton(h.player);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
     await h.advance(999);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
     await h.advance(1);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (4s)');
-    for (const remaining of [3, 2, 1]) {
-        await h.advance(1000);
-        assert.equal(h.extension.button.textContent, `Cancel auto-skip (${remaining}s)`);
-        assert.equal(h.player.currentTime, 45);
-    }
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (2s)');
+    await h.advance(1000);
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (1s)');
+    assert.equal(h.player.currentTime, 45);
     await h.advance(1000);
     assert.equal(h.player.currentTime, 60);
     assert.equal(h.extension.button.style.display, 'none');
@@ -522,9 +541,9 @@ test('canceling one segment does not prevent auto-skipping another segment', asy
     h.extension.button.click();
     h.player.currentTime = 100;
     h.extension.updateSkipButton(h.player);
-    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
     assert.equal(h.extension.button.style.display, 'block');
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 120);
 });
 
@@ -536,7 +555,7 @@ test('navigation clears per-video cancellation choices', async () => {
     h.extension.setSegments([{ start: 30, end: 60 }]);
     h.extension.updateSkipButton(h.player);
     assert.equal(h.extension.button.style.display, 'block');
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(h.player.currentTime, 60);
 });
 

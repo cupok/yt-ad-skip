@@ -27,9 +27,9 @@ test('detection reads updated YouTube language after navigation', () => {
 });
 
 for (const [language, cancelText, sponsor] of [
-    ['en-US', 'Cancel auto-skip (5s)', 'Sponsor segment'],
-    ['uk-UA', 'Скасувати автопропуск (5 с)', 'Спонсорський сегмент'],
-    ['ru-RU', 'Отменить автопропуск (5 с)', 'Спонсорский сегмент'],
+    ['en-US', 'Cancel auto-skip (3s)', 'Sponsor segment'],
+    ['uk-UA', 'Скасувати автопропуск (3 с)', 'Спонсорський сегмент'],
+    ['ru-RU', 'Отменить автопропуск (3 с)', 'Спонсорский сегмент'],
 ]) {
     test(`${language}: prompt requests user language with a stable sponsor marker`, () => {
         const { extension } = loadContent({ pageLanguage: language });
@@ -106,9 +106,9 @@ test('an answer without sponsors closes normally without warning', async () => {
     runTimers(1200);
     assert.equal(logs.some(({ level }) => level === 'warn' || level === 'error'), false);
     assert.equal(observers[0].disconnected, false);
-    assert.ok([...timers.values()].some(({ delay }) => delay === 5000));
+    assert.ok([...timers.values()].some(({ delay }) => delay === 3000));
     assert.equal([...timers.values()].some(({ delay }) => delay === 30000), false);
-    runTimers(5000);
+    runTimers(3000);
     assert.equal(observers[0].disconnected, true);
 });
 
@@ -122,7 +122,7 @@ test('an answer timeout still reports a warning', async () => {
 
 test('saved settings control chat opening, closing, and response timers', async () => {
     const { extension, timers, setChat } = loadContent({ storedSettings: {
-        chatOpenDelay: 2500, closeDelay: 3000, answerStableDelay: 1600, answerTimeout: 45000,
+        chatOpenDelay: 2500, closeDelay: 4000, answerStableDelay: 1600, answerTimeout: 45000,
     } });
     await extension.loadSettings();
     extension.timestamps();
@@ -130,13 +130,13 @@ test('saved settings control chat opening, closing, and response timers', async 
     setChat([]);
     await extension.watchForAnswer(0);
     const delays = [...timers.values()].map(({ delay }) => delay);
-    assert.deepEqual(delays.sort((a, b) => a - b), [1600, 2500, 3000, 45000]);
+    assert.deepEqual(delays.sort((a, b) => a - b), [1600, 2500, 4000, 45000]);
 });
 
 test('settings storage failures keep usable defaults', async () => {
     const { extension, logs } = loadContent({ debug: true, storageError: { message: 'storage unavailable' } });
     await extension.loadSettings();
-    assert.equal(extension.settings.autoSkipDelay, 5000);
+    assert.equal(extension.settings.autoSkipDelay, 3000);
     assert.ok(logs.some(({ level, args }) => level === 'warn' && args[1] === 'could not load settings; using defaults'));
 });
 
@@ -164,11 +164,11 @@ test('changes use the local settings key and leave unrelated timers running', ()
     const { extension, timers, changeSettings } = loadContent();
     extension.bindSettingsChanges();
     extension.timestamps();
-    changeSettings({ closeDelay: 3000 }, 'sync');
-    assert.equal(extension.settings.closeDelay, 5000);
-    changeSettings({ closeDelay: 3000 });
+    changeSettings({ closeDelay: 4000 }, 'sync');
     assert.equal(extension.settings.closeDelay, 3000);
+    changeSettings({ closeDelay: 4000 });
+    assert.equal(extension.settings.closeDelay, 4000);
     assert.ok([...timers.values()].some(({ delay }) => delay === 1000));
     changeSettings(undefined);
-    assert.equal(extension.settings.closeDelay, 5000);
+    assert.equal(extension.settings.closeDelay, 3000);
 });

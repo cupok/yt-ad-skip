@@ -9,6 +9,17 @@ history. Development changes stay under `Unreleased` until release preparation.
 
 ## [Unreleased]
 
+### Changed
+
+- Close chat after and Cancel button duration now default to 3 seconds. Existing
+  saved settings are preserved.
+
+### Fixed
+
+- YouTube ad breaks no longer restart the video chat request or discard detected
+  segments and cancellation choices. Chat requests wait until ads finish, and
+  sponsor skipping stays inactive during YouTube ads.
+
 ## [1.0.2] - 2026-11-05
 
 ### Changed

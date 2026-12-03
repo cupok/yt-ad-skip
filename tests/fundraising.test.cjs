@@ -61,7 +61,7 @@ for (const [language, sponsor, fundraising] of [
         await h.advance(1200);
         assert.equal(JSON.stringify(h.extension.state.segments), '[{"start":120,"end":150}]');
         assert.equal(h.extension.button.style.display, 'block');
-        await h.advance(4999);
+        await h.advance(2999);
         assert.equal(player.currentTime, 125);
         assert.equal(close.clickCount, 0);
         await h.advance(1);
@@ -122,7 +122,7 @@ for (const mode of ['automatic', 'keyboard shortcut']) {
         h.setChat([{ text: '[FUNDRAISING] Donation drive (0:30 – 1:00)', times: [30, 60] }]);
         h.extension.setSegments(h.extension.parseSegments());
         h.extension.updateSkipButton(player);
-        if (mode === 'automatic') await h.advance(5000);
+        if (mode === 'automatic') await h.advance(3000);
         if (mode === 'keyboard shortcut') {
             h.extension.bindShortcuts();
             h.document.dispatchEvent(new h.Event('keydown', { altKey: true, code: 'ArrowRight' }));

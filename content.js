@@ -131,6 +131,7 @@ function getLogState() {
         return {
             runId,
             started,
+            currentVideoId,
             currentVideoSrc,
             activePlayer: describeVideo(activePlayer),
             segments: segments.map((segment) => ({ ...segment })),
@@ -326,10 +327,11 @@ function shouldLogThrottled(key, signature, interval = LOG_THROTTLE_MS) {
 const chatSelector = '[data-target-id="youchat_messages_section"]';
 const watchFlexySelector = 'ytd-watch-flexy';
 const watchFlexyFullscreenSelector = `${watchFlexySelector}[fullscreen]`;
-const chatOpenButtonSelector = 'ytd-watch-flexy[fullscreen] .you-chat-entrypoint-button button';
-const chatCloseButtonSelector = 'ytd-watch-flexy[fullscreen] #visibility-button button';
+const chatOpenButtonSelector = `${watchFlexyFullscreenSelector} .you-chat-entrypoint-button button`;
+const chatCloseButtonSelector = `${watchFlexyFullscreenSelector} #visibility-button button`;
 const chatTextareaSelector = '.chatInputViewModelChatInputForm .chatInputViewModelChatInput';
 const chatTimestampItemSelector = '.ytwMarkdownDivTimestamp';
+const youtubeAdSelector = '#movie_player.ad-showing, #movie_player.ad-interrupting';
 
 // Language follows YouTube's UI, then the browser's preferred language.
 const SPONSOR_MARKER = '[SPONSOR]';
@@ -400,6 +402,7 @@ Use timestamps with ASCII digits in M:SS or H:MM:SS format.`;
 }
 
 // State
+let currentVideoId = null;
 let currentVideoSrc = null;
 let activePlayer = null;
 
@@ -445,6 +448,10 @@ let ignoredTimestampLines = new Set();
 // Helpers
 function getVideoSrc(video) {
     return video.currentSrc || video.src || null;
+}
+
+function isYouTubeAdPlaying() {
+    return Boolean(document.querySelector(youtubeAdSelector));
 }
 
 function isCurrentRun(localRunId) {
@@ -815,7 +822,8 @@ function closeChat(localRunId, reason) {
 }
 
 function findCurrentSegment(video) {
-    if (!(video instanceof HTMLMediaElement) || video.duration * 1000 < settings.minVideoLength) {
+    if (!(video instanceof HTMLMediaElement) || isYouTubeAdPlaying()
+        || video.duration * 1000 < settings.minVideoLength) {
         return null;
     }
 
@@ -1005,6 +1013,10 @@ function getStartBlockReasons(video) {
         reasons.push('already-started');
     }
 
+    if (isYouTubeAdPlaying()) {
+        reasons.push('youtube-ad-playing');
+    }
+
     if (!(video instanceof HTMLMediaElement)) {
         reasons.push('missing-video');
         return reasons;
@@ -1077,23 +1089,24 @@ function bindPlayerEvents(player) {
             });
         }
 
-        if (
-            event.type === 'emptied' &&
-            currentVideoSrc &&
-            videoSrc &&
-            videoSrc !== currentVideoSrc
-        ) {
-            cancelAutoSkip('video-src-changed', {
-                previousSrc: currentVideoSrc,
-                nextSrc: videoSrc,
-            });
-            // Replacing the media source is a normal player lifecycle event.
-            log('player emptied with a different video src; resetting', {
-                previousSrc: currentVideoSrc,
-                nextSrc: videoSrc,
+        const pageVideoId = getPageVideoId();
+        if (currentVideoId && pageVideoId !== currentVideoId) {
+            log('watch video changed; resetting', {
+                previousVideoId: currentVideoId,
+                nextVideoId: pageVideoId,
             });
             reset();
             return;
+        }
+
+        // YouTube can replace the source for ads or reload the content stream.
+        // The watch video ID, rather than a blob URL, owns the chat and segments.
+        if (started && videoSrc !== currentVideoSrc) {
+            log('media source changed within the same watch video', {
+                previousSrc: currentVideoSrc,
+                nextSrc: videoSrc,
+            });
+            currentVideoSrc = videoSrc;
         }
 
         // Start only in fullscreen, same as original logic.
@@ -1149,7 +1162,7 @@ function bindPlayerEvents(player) {
 }
 
 // Chat flow
-function timestamps(delay = settings.chatOpenDelay) {
+function timestamps(delay = settings.chatOpenDelay, resumePrompt = false) {
     const localRunId = runId;
 
     log('timestamps flow scheduled', {
@@ -1184,44 +1197,51 @@ function timestamps(delay = settings.chatOpenDelay) {
             return;
         }
 
-        log('timestamps flow started', { localRunId });
-
-        // Save old skippable lines before opening/sending.
-        // This reduces the chance of parsing a previous answer.
-        ignoredSkipLines = document.querySelector(chatSelector)
-            ? collectExistingSkipLines()
-            : new Set();
-
-        chatOpenAttemptCount++;
-        const chatOpenButton = document.querySelector(chatOpenButtonSelector);
-
-        if (!(chatOpenButton instanceof HTMLElement)) {
-            const shouldRetry = chatOpenAttemptCount < CHAT_OPEN_MAX_ATTEMPTS;
-
-            logWarn('chat open button not found', {
-                selector: chatOpenButtonSelector,
-                attempt: chatOpenAttemptCount,
-                maxAttempts: CHAT_OPEN_MAX_ATTEMPTS,
-                willRetry: shouldRetry,
-                retryDelay: shouldRetry ? settings.chatOpenRetryDelay : null,
-                fullscreenElement: describeElement(document.fullscreenElement),
-                matchingWatchFlexyCount: document.querySelectorAll(watchFlexySelector).length,
-                fullscreenWatchFlexyCount: document.querySelectorAll(watchFlexyFullscreenSelector).length,
-            });
-
-            if (shouldRetry) {
-                timestamps(settings.chatOpenRetryDelay);
-            }
-
+        if (isYouTubeAdPlaying()) {
+            timestamps(settings.chatOpenRetryDelay, resumePrompt);
             return;
         }
 
-        chatOpenAttemptCount = 0;
+        log('timestamps flow started', { localRunId });
 
-        log('clicking chat open button', {
-            button: describeElement(chatOpenButton),
-        });
-        chatOpenButton.click();
+        if (!resumePrompt) {
+            // Save old skippable lines before opening/sending.
+            // This reduces the chance of parsing a previous answer.
+            ignoredSkipLines = document.querySelector(chatSelector)
+                ? collectExistingSkipLines()
+                : new Set();
+
+            chatOpenAttemptCount++;
+            const chatOpenButton = document.querySelector(chatOpenButtonSelector);
+
+            if (!(chatOpenButton instanceof HTMLElement)) {
+                const shouldRetry = chatOpenAttemptCount < CHAT_OPEN_MAX_ATTEMPTS;
+
+                logWarn('chat open button not found', {
+                    selector: chatOpenButtonSelector,
+                    attempt: chatOpenAttemptCount,
+                    maxAttempts: CHAT_OPEN_MAX_ATTEMPTS,
+                    willRetry: shouldRetry,
+                    retryDelay: shouldRetry ? settings.chatOpenRetryDelay : null,
+                    fullscreenElement: describeElement(document.fullscreenElement),
+                    matchingWatchFlexyCount: document.querySelectorAll(watchFlexySelector).length,
+                    fullscreenWatchFlexyCount: document.querySelectorAll(watchFlexyFullscreenSelector).length,
+                });
+
+                if (shouldRetry) {
+                    timestamps(settings.chatOpenRetryDelay);
+                }
+
+                return;
+            }
+
+            chatOpenAttemptCount = 0;
+
+            log('clicking chat open button', {
+                button: describeElement(chatOpenButton),
+            });
+            chatOpenButton.click();
+        }
 
         void sendPrompt(localRunId).catch((error) => {
             logError('send prompt failed', error);
@@ -1255,6 +1275,13 @@ async function sendPrompt(localRunId) {
             selector: chatTextareaSelector,
             localRunId,
         });
+        return;
+    }
+
+    // An ad can begin while the chat input is still loading. Resume submission
+    // after it finishes without clicking the chat toggle a second time.
+    if (isYouTubeAdPlaying()) {
+        timestamps(settings.chatOpenRetryDelay, true);
         return;
     }
 
@@ -1862,6 +1889,8 @@ function reset() {
     runId++;
 
     started = false;
+    currentVideoId = null;
+    currentVideoSrc = null;
     segments = [];
     lastSkipButtonSegmentKey = null;
     chatOpenAttemptCount = 0;
@@ -1897,6 +1926,7 @@ function start(video) {
 
     userLanguage = detectUserLanguage();
     started = true;
+    currentVideoId = getPageVideoId();
     currentVideoSrc = getVideoSrc(video);
     activePlayer = video;
     chatOpenAttemptCount = 0;
@@ -1976,7 +2006,9 @@ function bindNavigationEvents() {
             pageUrl: window.location.href,
             videoId: getPageVideoId(),
         });
-        reset();
+        if (!currentVideoId || getPageVideoId() !== currentVideoId) {
+            reset();
+        }
         bindCurrentOrFutureVideo();
     });
 }

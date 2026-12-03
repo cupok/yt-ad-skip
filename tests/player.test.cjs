@@ -53,6 +53,23 @@ test('a video starts normally once its loading blockers clear', () => {
     assert.equal(h.logs.some(({ level }) => level === 'warn' || level === 'error'), false);
 });
 
+test('a long pre-roll ad cannot start chat, including on entering fullscreen', () => {
+    const h = loadContent();
+    h.fullscreen();
+    const video = h.mount('video', h.video({ duration: 600 }));
+    h.mount(h.SELECTORS.ad, new h.HTMLElement());
+    h.extension.bindPlayerEvents(video);
+    h.extension.bindFullscreenChange();
+    video.dispatchEvent(new h.Event('play'));
+    h.document.dispatchEvent(new h.Event('fullscreenchange'));
+    assert.equal(h.extension.state.started, false);
+    assert.equal(h.timers.size, 0);
+    h.mount(h.SELECTORS.ad, null);
+    video.dispatchEvent(new h.Event('timeupdate'));
+    assert.equal(h.extension.state.started, true);
+    assert.equal(h.timers.size, 1);
+});
+
 test('startup diagnostics from time updates remain throttled', async () => {
     const h = loadContent({ debug: true });
     const video = h.video({ readyState: 2 });
@@ -152,7 +169,34 @@ test('cancel controls remain usable after leaving fullscreen', async () => {
     assert.equal(video.currentTime, 45);
 });
 
-test('source changes cancel old work and reset segments', () => {
+test('source changes within the same watch video preserve the run and segments', () => {
+    const h = loadContent();
+    h.fullscreen();
+    const video = h.video({ currentTime: 45 });
+    h.extension.bindPlayerEvents(video);
+    video.dispatchEvent(new h.Event('play'));
+    h.extension.setSegments([{ start: 30, end: 60 }]);
+    h.extension.updateSkipButton(video);
+    const button = h.extension.button;
+    button.click();
+    const timers = [...h.timers.keys()];
+
+    // Two ad breaks, including source clearing and a new content blob URL.
+    for (const src of ['video:ad-1', '', 'video:content-2', 'video:ad-2', 'video:content-3']) {
+        video.currentSrc = src;
+        video.dispatchEvent(new h.Event('emptied'));
+        video.dispatchEvent(new h.Event('loadedmetadata'));
+        video.dispatchEvent(new h.Event('play'));
+        assert.equal(h.extension.state.runId, 0);
+        assert.equal(h.extension.state.started, true);
+        assert.equal(h.extension.state.segments.length, 1);
+        assert.equal(h.extension.button, button);
+        assert.equal(button.style.display, 'none', 'cancellation is remembered');
+        assert.deepEqual([...h.timers.keys()], timers, 'no second chat flow is scheduled');
+    }
+});
+
+test('a different watch video cancels old work even when its media source is unchanged', () => {
     const h = loadContent({ debug: true, logToFile: true });
     h.fullscreen();
     const video = h.video({ currentTime: 45 });
@@ -161,7 +205,7 @@ test('source changes cancel old work and reset segments', () => {
     h.extension.setSegments([{ start: 30, end: 60 }]);
     h.extension.updateSkipButton(video);
     const button = h.extension.button;
-    video.currentSrc = 'video:next';
+    h.window.location.href = 'https://www.youtube.com/watch?v=next';
     video.dispatchEvent(new h.Event('emptied'));
     assert.equal(h.extension.state.runId, 1);
     assert.equal(h.extension.state.started, false);
@@ -169,10 +213,10 @@ test('source changes cancel old work and reset segments', () => {
     assert.equal(button.isConnected, false);
     assert.equal(h.timers.size, 0);
     const reset = h.deliveries.find(({ entry }) =>
-        entry.message === 'player emptied with a different video src; resetting').entry;
+        entry.message === 'watch video changed; resetting').entry;
     assert.equal(reset.level, 'info');
-    assert.equal(reset.details.previousSrc, 'video:test');
-    assert.equal(reset.details.nextSrc, 'video:next');
+    assert.equal(reset.details.previousVideoId, 'test');
+    assert.equal(reset.details.nextVideoId, 'next');
     assert.equal(h.logs.some(({ level }) => level === 'warn' || level === 'error'), false);
 });
 
@@ -190,6 +234,7 @@ test('YouTube navigation clears pending work and binds the next video', async ()
     const next = h.mount('video', h.video({ currentSrc: 'video:next' }));
     h.extension.bindNavigationEvents();
     h.extension.bindNavigationEvents();
+    h.window.location.href = 'https://www.youtube.com/watch?v=next';
     h.window.dispatchEvent(new h.Event('yt-navigate-finish'));
     assert.equal(h.extension.state.runId, 1);
     assert.equal(h.extension.state.started, false);
@@ -199,6 +244,21 @@ test('YouTube navigation clears pending work and binds the next video', async ()
     assert.equal(h.timers.size, 0);
     assert.ok(h.observers.every(observer => observer.disconnected));
     assert.equal(h.window.listeners.get('yt-navigate-finish').size, 1);
+});
+
+test('navigation events for the same video preserve pending chat work', () => {
+    const h = loadContent();
+    h.fullscreen();
+    const video = h.mount('video', h.video());
+    h.extension.bindPlayerEvents(video);
+    video.dispatchEvent(new h.Event('play'));
+    h.extension.bindNavigationEvents();
+    const timers = [...h.timers.keys()];
+    h.window.location.href += '&t=120&list=playlist';
+    h.window.dispatchEvent(new h.Event('yt-navigate-finish'));
+    assert.equal(h.extension.state.runId, 0);
+    assert.equal(h.extension.state.started, true);
+    assert.deepEqual([...h.timers.keys()], timers);
 });
 
 test('initialization loads settings and installs all lifecycle listeners', async () => {
