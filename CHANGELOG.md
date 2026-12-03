@@ -9,6 +9,8 @@ history. Development changes stay under `Unreleased` until release preparation.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-03
+
 ### Changed
 
 - Close chat after and Cancel button duration now default to 3 seconds. Existing
