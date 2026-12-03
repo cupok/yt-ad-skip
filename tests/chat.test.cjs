@@ -153,7 +153,7 @@ test('two completed mid-roll ad breaks keep the original chat answer and submit 
     }
     video.currentTime = 45;
     video.dispatchEvent(new h.Event('timeupdate'));
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(video.currentTime, 60, 'sponsor skipping still works after ads');
 });
 
@@ -223,8 +223,8 @@ test('answer mutations debounce parsing until the configured pause', async () =>
     await h.advance(1);
     assert.equal(JSON.stringify(h.extension.state.segments), '[{"start":30,"end":60}]');
     assert.equal(observer.disconnected, false);
-    assert.deepEqual([...h.timers.values()].map(({ delay }) => delay), [5000]);
-    await h.advance(5000);
+    assert.deepEqual([...h.timers.values()].map(({ delay }) => delay), [3000]);
+    await h.advance(3000);
     assert.equal(observer.disconnected, true);
 });
 
@@ -281,8 +281,8 @@ for (const marker of ['SPONSOR', 'FUNDRAISING']) {
             await h.advance(1200);
             assert.equal(JSON.stringify(h.extension.state.segments), '[{"start":1147,"end":1236}]');
             assert.equal(h.extension.button.style.display, 'block');
-            assert.equal(h.extension.button.textContent, 'Cancel auto-skip (5s)');
-            await h.advance(4999);
+            assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
+            await h.advance(2999);
             assert.equal(video.currentTime, 1150);
             await h.advance(1);
             assert.equal(video.currentTime, 1236);
@@ -364,7 +364,7 @@ test('rescheduling chat close replaces the previous countdown', async () => {
     h.extension.scheduleChatClose(0, 'first');
     await h.advance(2500);
     h.extension.scheduleChatClose(0, 'second');
-    await h.advance(4999);
+    await h.advance(2999);
     assert.equal(button.clickCount, 0);
     await h.advance(1);
     assert.equal(button.clickCount, 1);
@@ -386,11 +386,11 @@ test('playback can open chat, submit a prompt, parse a streamed answer, skip, an
     h.setChat([{ text: '[SPONSOR] Спонсорский сегмент: (0:30 – 1:00)', times: [30, 60] }]);
     h.observers.find(observer => observer.target === chat).notify([{ type: 'childList' }]);
     await h.advance(1200);
-    assert.equal(h.extension.button.textContent, 'Отменить автопропуск (5 с)');
-    await h.advance(5000);
+    assert.equal(h.extension.button.textContent, 'Отменить автопропуск (3 с)');
+    await h.advance(3000);
     assert.equal(video.currentTime, 60);
     assert.equal(h.extension.button.style.display, 'none');
-    await h.advance(5000);
+    await h.advance(3000);
     assert.equal(close.clickCount, 1);
     assert.equal(h.timers.size, 0);
 });
@@ -414,13 +414,13 @@ for (const sponsor of [false, true]) {
         h.setChat([old]);
         observer.notify([{ type: 'childList' }]);
         await h.advance(1200);
-        assert.equal([...h.timers.values()].some(timer => timer.delay === 5000), false);
+        assert.equal([...h.timers.values()].some(timer => timer.delay === 3000), false);
 
         h.setChat([old, { text: '[SPONSOR] New answer (2:00 – 2:30)', times: [120, 150] }]);
         observer.notify([{ type: 'childList' }]);
         await h.advance(1200);
         assert.equal(JSON.stringify(h.extension.state.segments), '[{"start":120,"end":150}]');
-        await h.advance(4999);
+        await h.advance(2999);
         assert.equal(close.clickCount, 0);
         await h.advance(1);
         assert.equal(close.clickCount, 1);
@@ -438,13 +438,13 @@ for (const sponsor of [false, true]) {
         await h.extension.watchForAnswer(0);
         const observer = h.observers.find(item => item.target === chat);
         await h.advance(1200);
-        await h.advance(4000);
+        await h.advance(2000);
         h.setChat([first, { text: '[SPONSOR] (2:00 – 2:30)', times: [120, 150] }]);
         observer.notify([{ type: 'childList' }]);
         await h.advance(1200);
         assert.equal(close.clickCount, 0);
         assert.equal(h.extension.state.segments.length, sponsor ? 2 : 1);
-        await h.advance(4999);
+        await h.advance(2999);
         assert.equal(close.clickCount, 0);
         await h.advance(1);
         assert.equal(close.clickCount, 1);
@@ -453,7 +453,7 @@ for (const sponsor of [false, true]) {
 }
 
 test('the configured close delay starts after a slow AI response settles', async () => {
-    const h = loadContent({ storedSettings: { closeDelay: 3000 } });
+    const h = loadContent({ storedSettings: { closeDelay: 5000 } });
     await h.extension.loadSettings();
     h.fullscreen();
     const close = h.mount(h.SELECTORS.close, new h.HTMLElement('button'));
@@ -465,7 +465,7 @@ test('the configured close delay starts after a slow AI response settles', async
     h.setChat([{ text: 'Introduction (0:00)', times: [0] }]);
     h.observers.find(item => item.target === chat).notify([{ type: 'childList' }]);
     await h.advance(1200);
-    await h.advance(2999);
+    await h.advance(4999);
     assert.equal(close.clickCount, 0);
     await h.advance(1);
     assert.equal(close.clickCount, 1);
@@ -495,7 +495,7 @@ test('a response arriving just before the wait timeout gets the full close delay
     h.observers.find(item => item.target === chat).notify([{ type: 'childList' }]);
     await h.advance(1200);
     assert.equal(close.clickCount, 0);
-    await h.advance(4999);
+    await h.advance(2999);
     assert.equal(close.clickCount, 0);
     await h.advance(1);
     assert.equal(close.clickCount, 1);

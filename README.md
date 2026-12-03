@@ -46,7 +46,7 @@ automatically when a GitHub release is published.
 1. Open an eligible YouTube video and enter fullscreen.
 2. The extension opens the video AI chat and submits a timestamp prompt.
 3. After a new response settles, it starts the configured chat-closing countdown.
-4. When playback reaches a marked segment, **Cancel auto-skip (5s)** counts down.
+4. When playback reaches a marked segment, **Cancel auto-skip (3s)** counts down.
    Click it to keep watching that segment; otherwise playback jumps to its end.
 
 The cancellation window uses elapsed real time, pauses with the video, and
@@ -73,8 +73,8 @@ page uses the browser's preferred supported language.
 | Minimum video length | Only analyze and skip in videos at least this long; defaults to 180 seconds. `0` removes the limit. |
 | Minimum segment length | Only skip sponsor, ad, and fundraising segments at least this long; defaults to 20 seconds. `0` removes the limit. |
 | Open chat after | Delay before opening the timestamp chat. |
-| Close chat after | Delay after a new AI timestamp response settles; defaults to 5 seconds. Further response mutations restart it. |
-| Cancel button duration | Time to cancel before automatically skipping. `0` disables auto-skip and hides the button. |
+| Close chat after | Delay after a new AI timestamp response settles; defaults to 3 seconds. Further response mutations restart it. |
+| Cancel button duration | Time to cancel before automatically skipping; defaults to 3 seconds. `0` disables auto-skip and hides the button. |
 | Advanced timing | Retry delay, chat-input timeout, response timeout, and response settling delay. |
 | Debug logging | Enable or disable browser console diagnostics; off by default. |
 

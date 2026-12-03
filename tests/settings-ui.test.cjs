@@ -44,7 +44,7 @@ test('settings stay disabled until storage finishes loading', () => {
     h.finishLoad();
     assert.equal(h.fields.disabled, false);
     assert.equal(h.input('closeDelay').value, '4');
-    assert.equal(h.input('autoSkipDelay').value, '5');
+    assert.equal(h.input('autoSkipDelay').value, '3');
     assert.equal(h.writes.length, 0);
 });
 
