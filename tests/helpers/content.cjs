@@ -82,13 +82,29 @@ globalThis.extension = {
     context.extension.settings.debug = debug;
 
     function setChat(lines) {
-        const nodes = lines.map(({ text, times = [] }) => {
-            const node = new HTMLElement('li', text);
-            node.queries.set(SELECTORS.timestamp, times.map(time => {
+        const nodes = lines.map(({ text, times = [], paragraph = false }) => {
+            const node = new HTMLElement(paragraph ? 'p' : 'li', paragraph ? text.replace(/\n/g, '') : text);
+            const timestamps = times.map(time => {
                 const stamp = new HTMLElement('span');
                 if (time !== null) stamp.setAttribute('data-time', time);
                 return stamp;
-            }));
+            });
+            node.queries.set(SELECTORS.timestamp, timestamps);
+            if (paragraph) {
+                let timestampIndex = 0;
+                node.childNodes = text.split(/(\n|\d+:\d{2}(?::\d{2})?)/).map((part) => {
+                    if (part === '\n') return new HTMLElement('br');
+                    if (/^\d+:\d{2}(?::\d{2})?$/.test(part)) {
+                        const stamp = timestamps[timestampIndex++];
+                        if (stamp) {
+                            stamp.textContent = part;
+                            return stamp;
+                        }
+                    }
+                    return { textContent: part };
+                });
+                node.queries.set('br', node.childNodes.filter(child => child.tagName === 'BR'));
+            }
             return node;
         });
         const chat = document.querySelector(SELECTORS.chat) || new HTMLElement();

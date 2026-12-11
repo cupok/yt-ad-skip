@@ -390,7 +390,7 @@ function getTimestampPrompt() {
     const { sponsor, fundraising, topic } = getTranslations();
 
     return `List the video's key timestamps. Write descriptions in the language with BCP 47 tag "${userLanguage}", regardless of the video's language.
-Use these formats with ASCII digits in M:SS or H:MM:SS:
+Return only a Markdown bullet list, one timestamp entry per bullet. Follow these formats exactly (ASCII digits; M:SS or H:MM:SS):
 - (TIME) ${topic}.
 - ${SPONSOR_MARKER} ${sponsor}: (START – END) ${topic}.
 - ${FUNDRAISING_MARKER} ${fundraising}: (START – END) ${topic}.
@@ -633,6 +633,38 @@ function collectExistingSkipLines() {
 
 function normalizeText(text) {
     return text.replace(/\s+/g, ' ').trim();
+}
+
+function getTimestampLines(node) {
+    const timestamps = [...node.querySelectorAll(chatTimestampItemSelector)];
+    if (!node.querySelector('br')) {
+        return [{
+            text: normalizeText(node.textContent || ''),
+            timestampAttributes: timestamps.map(timestamp => timestamp.getAttribute('data-time') || ''),
+        }];
+    }
+
+    // YouTube can render the entire answer as one paragraph separated by <br>.
+    // Walk the DOM so each line keeps its own timestamp links, including links
+    // nested inside formatting elements.
+    const timestampNodes = new Set(timestamps);
+    const lines = [{ text: '', timestampAttributes: [] }];
+    const visit = (parent) => {
+        for (const child of parent.childNodes) {
+            if (child.tagName === 'BR') {
+                lines.push({ text: '', timestampAttributes: [] });
+            } else if (timestampNodes.has(child)) {
+                lines.at(-1).text += child.textContent || '';
+                lines.at(-1).timestampAttributes.push(child.getAttribute('data-time') || '');
+            } else if (child.childNodes?.length) {
+                visit(child);
+            } else {
+                lines.at(-1).text += child.textContent || '';
+            }
+        }
+    };
+    visit(node);
+    return lines.map(line => ({ ...line, text: normalizeText(line.text) }));
 }
 
 function getTimestampLineSignature(node) {
@@ -1544,10 +1576,13 @@ function parseSegments() {
         rejectedSamples,
     };
 
-    chat.querySelectorAll('li, p').forEach((node, index) => {
-        stats.itemCount++;
+    const lines = [...chat.querySelectorAll('li, p')].flatMap((node) => {
+        const nodeText = normalizeText(node.textContent || '');
+        return getTimestampLines(node).map(line => ({ ...line, nodeText }));
+    });
 
-        const text = normalizeText(node.textContent || '');
+    lines.forEach(({ text, timestampAttributes, nodeText }, index) => {
+        stats.itemCount++;
 
         if (!isSkippableLine(text)) {
             stats.nonSkippableLineCount++;
@@ -1556,7 +1591,7 @@ function parseSegments() {
 
         stats.skippableCandidateCount++;
 
-        if (ignoredSkipLines.has(text)) {
+        if (ignoredSkipLines.has(nodeText) || ignoredSkipLines.has(text)) {
             stats.ignoredExistingCount++;
             if (stats.rejectedSamples.length < 10) {
                 stats.rejectedSamples.push({
@@ -1568,10 +1603,6 @@ function parseSegments() {
             return;
         }
 
-        const timestamps = [...node.querySelectorAll(chatTimestampItemSelector)];
-        const timestampAttributes = timestamps.map((timestamp) => {
-            return timestamp.getAttribute('data-time') || '';
-        });
         const times = timestampAttributes
             .map((value) => parseInt(String(value), 10))
             .filter((number) => Number.isFinite(number));

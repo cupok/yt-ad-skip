@@ -13,6 +13,8 @@ for (const [language, sponsor, fundraising] of [
         assert.ok(prompt.includes(`"${language}"`));
         assert.ok(prompt.includes(`[SPONSOR] ${sponsor}: (START – END)`));
         assert.ok(prompt.includes(`[FUNDRAISING] ${fundraising}: (START – END)`));
+        assert.ok(prompt.includes('Return only a Markdown bullet list, one timestamp entry per bullet.'));
+        assert.ok(prompt.includes('Follow these formats exactly'));
         assert.ok(prompt.includes('explicit requests to donate or raise money'));
         assert.ok(prompt.includes('Exclude ordinary discussion, statements denying an appeal or sponsorship'));
         assert.ok(prompt.includes('Keep markers unchanged and first on segment lines, with exactly one start/end range and no leading chapter timestamp.'));

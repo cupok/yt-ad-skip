@@ -262,6 +262,91 @@ test('parsing normalizes whitespace and keeps multiple valid sponsor ranges', ()
     assert.equal(JSON.stringify(h.extension.parseSegments()), '[{"start":30,"end":60},{"start":120,"end":150}]');
 });
 
+test('a single cloud chamber paragraph preserves both sponsor ranges and skips', async () => {
+    const h = loadContent();
+    const video = h.video({ currentTime: 150, duration: 2400 });
+    h.extension.setActivePlayer(video);
+    h.setChat([{
+        paragraph: true,
+        text: [
+            '(0:00) Introduction to the cloud chamber.',
+            '[SPONSOR] Sponsor segment: (2:29 – 3:36) Cancer Research UK Christmas tree history and chemotherapy drugs.',
+            '(3:41) How a cloud chamber works.',
+            '(8:36) Explanation of alpha particles and radon.',
+            '(12:52) Assembling the cloud chamber and adding isopropyl alcohol.',
+            '(15:53) Initial observation of background radiation trails.',
+            '(19:20) Experimenting with Autunite (uranium mineral).',
+            '(22:15) High voltage cleaning effect on particle trails.',
+            '(22:36) Adding a tungsten block to the chamber.',
+            '[SPONSOR] Sponsor segment: (26:51 – 31:59) Cancer Research UK medical research breakthroughs including the HPV vaccine and Star Trek trial.',
+            '(32:02) Testing Americium-241 in the chamber.',
+            '(36:46) Irradiating a LEGO head to observe radiation blocking.',
+            '(39:35) Concluding thoughts on safety and respecting radiation.',
+        ].join('\n'),
+        times: [0, 149, 216, 221, 516, 772, 953, 1160, 1335, 1356, 1611, 1919, 1922, 2206, 2375],
+    }]);
+    await h.extension.watchForAnswer(0);
+    await h.advance(1200);
+    assert.equal(JSON.stringify(h.extension.state.segments), '[{"start":149,"end":216},{"start":1611,"end":1919}]');
+    assert.equal(h.extension.button.textContent, 'Cancel auto-skip (3s)');
+    await h.advance(2999);
+    assert.equal(video.currentTime, 150);
+    await h.advance(1);
+    assert.equal(video.currentTime, 216);
+    video.currentTime = 1612;
+    h.extension.updateSkipButton(video);
+    assert.equal(h.extension.button.style.display, 'block');
+    await h.advance(3000);
+    assert.equal(video.currentTime, 1919);
+});
+
+for (const [language, sponsor, fundraising] of [
+    ['en', 'Sponsor segment', 'Fundraising segment'],
+    ['uk', 'Спонсорський сегмент', 'Збір коштів'],
+    ['ru', 'Спонсорский сегмент', 'Сбор средств'],
+]) {
+    test(`${language}: paragraph breaks separate mixed ranges and leading chapter timestamps`, () => {
+        const h = loadContent({ pageLanguage: language });
+        h.setChat([{
+            paragraph: true,
+            text: `(0:00) Intro.\n[SPONSOR] ${sponsor}: (0:30 – 1:00) Promotion.\n(1:40) [FUNDRAISING] ${fundraising}: (2:00 – 2:30) Appeal.\n(3:00) Next topic.`,
+            times: [0, 30, 60, 100, 120, 150, 180],
+        }]);
+        assert.equal(JSON.stringify(h.extension.parseSegments()), '[{"start":30,"end":60},{"start":120,"end":150}]');
+    });
+}
+
+test('paragraph ranges cannot borrow missing endpoints from the next line', () => {
+    const h = loadContent();
+    h.setChat([{
+        paragraph: true,
+        text: '[SPONSOR] Missing end (0:30)\n(1:00) Ordinary topic.\n(1:40) [FUNDRAISING] Appeal (2:00 – 2:30)\n[SPONSOR] Valid range (3:00 – 3:30)',
+        times: [30, 60, 100, 120, null, 180, 210],
+    }]);
+    assert.equal(JSON.stringify(h.extension.parseSegments()), '[{"start":180,"end":210}]');
+});
+
+test('paragraph history stays excluded and nested formatting preserves timestamp links', () => {
+    const h = loadContent();
+    const old = {
+        paragraph: true,
+        text: '(0:00) Intro.\n[SPONSOR] Old range (0:30 – 1:00)',
+        times: [0, 30, 60],
+    };
+    h.setChat([old]);
+    h.extension.ignoreExistingLines();
+    const chat = h.setChat([old, {
+        paragraph: true,
+        text: '[FUNDRAISING] New appeal (2:00 – 2:30)\n(3:00) Next topic.',
+        times: [120, 150, 180],
+    }]);
+    const paragraph = chat.querySelectorAll('li, p')[1];
+    const formatting = new h.HTMLElement('strong');
+    formatting.childNodes = paragraph.childNodes;
+    paragraph.childNodes = [formatting];
+    assert.equal(JSON.stringify(h.extension.parseSegments()), '[{"start":120,"end":150}]');
+});
+
 for (const marker of ['SPONSOR', 'FUNDRAISING']) {
     for (const chapter of [
         { text: '19:07', time: 1147 },
