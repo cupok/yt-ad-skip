@@ -389,16 +389,14 @@ function getTranslations(language = userLanguage) {
 function getTimestampPrompt() {
     const { sponsor, fundraising, topic } = getTranslations();
 
-    return `List the video's key timestamps. Write all topic descriptions in the language with BCP 47 tag "${userLanguage}", regardless of the video's language.
-Also identify sponsor segments, paid advertisements, and fundraising or donation appeals, with start and end timestamps for each.
-Use strictly this format, keeping the markers ${SPONSOR_MARKER} and ${FUNDRAISING_MARKER} exactly as written:
+    return `List the video's key timestamps. Write descriptions in the language with BCP 47 tag "${userLanguage}", regardless of the video's language.
+Use these formats with ASCII digits in M:SS or H:MM:SS:
 - (TIME) ${topic}.
 - ${SPONSOR_MARKER} ${sponsor}: (START – END) ${topic}.
 - ${FUNDRAISING_MARKER} ${fundraising}: (START – END) ${topic}.
-Only use ${SPONSOR_MARKER} for clear sponsor or paid advertisement segments. Do not use it for ordinary topics or statements that there are no sponsors.
-Only use ${FUNDRAISING_MARKER} for explicit requests to donate or raise money, including charity appeals and donation drives. Do not use it for ordinary discussions of fundraising or statements that no donations are requested.
-For sponsor and fundraising lines, put the marker first and include exactly one start/end range. Do not add a leading chapter timestamp or repeat the start timestamp before the marker.
-Use timestamps with ASCII digits in M:SS or H:MM:SS format.`;
+Mark only clear sponsor or paid promotions as ${SPONSOR_MARKER}, and explicit requests to donate or raise money as ${FUNDRAISING_MARKER}, actually spoken or shown in the video. Exclude ordinary discussion, statements denying an appeal or sponsorship, and links or appeals found only outside the video (e.g. in its description).
+Each range must cover only the actual promotion or appeal, from its beginning to its end. Never extend it over unrelated content. Omit segments without clear evidence or reliable boundaries.
+Keep markers unchanged and first on segment lines, with exactly one start/end range and no leading chapter timestamp.`;
 }
 
 // State

@@ -9,6 +9,12 @@ history. Development changes stay under `Unreleased` until release preparation.
 
 ## [Unreleased]
 
+### Fixed
+
+- Timestamp requests now require sponsor and fundraising segments to occur within
+  the video and cover only the actual promotion or appeal. Description-only
+  supporter links no longer qualify as skippable segments in the prompt.
+
 ## [1.0.3] - 2026-12-03
 
 ### Changed

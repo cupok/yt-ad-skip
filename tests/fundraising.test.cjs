@@ -14,8 +14,18 @@ for (const [language, sponsor, fundraising] of [
         assert.ok(prompt.includes(`[SPONSOR] ${sponsor}: (START – END)`));
         assert.ok(prompt.includes(`[FUNDRAISING] ${fundraising}: (START – END)`));
         assert.ok(prompt.includes('explicit requests to donate or raise money'));
-        assert.ok(prompt.includes('ordinary discussions of fundraising'));
-        assert.ok(prompt.includes('Do not add a leading chapter timestamp or repeat the start timestamp before the marker.'));
+        assert.ok(prompt.includes('Exclude ordinary discussion, statements denying an appeal or sponsorship'));
+        assert.ok(prompt.includes('Keep markers unchanged and first on segment lines, with exactly one start/end range and no leading chapter timestamp.'));
+    });
+
+    test(`${language}: prompt requires in-video evidence and bounded appeals`, () => {
+        const h = loadContent({ pageLanguage: language });
+        const prompt = h.extension.getTimestampPrompt();
+        assert.ok(prompt.includes('actually spoken or shown in the video'));
+        assert.ok(prompt.includes('links or appeals found only outside the video (e.g. in its description)'));
+        assert.ok(prompt.includes('Each range must cover only the actual promotion or appeal, from its beginning to its end.'));
+        assert.ok(prompt.includes('Never extend it over unrelated content.'));
+        assert.ok(prompt.includes('Omit segments without clear evidence or reliable boundaries.'));
     });
 
     test(`${language}: parsing accepts fundraising labels and markers alongside sponsors`, () => {
