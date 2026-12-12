@@ -9,6 +9,16 @@ history. Development changes stay under `Unreleased` until release preparation.
 
 ## [Unreleased]
 
+### Fixed
+
+- Timestamp requests now require sponsor and fundraising segments to occur within
+  the video and cover only the actual promotion or appeal. Description-only
+  supporter links no longer qualify as skippable segments in the prompt.
+- Sponsor and fundraising ranges now work when YouTube renders the timestamp
+  response as one paragraph with line breaks.
+- Timestamp requests explicitly require one entry per Markdown bullet to keep
+  responses consistently formatted.
+
 ## [1.0.3] - 2026-12-03
 
 ### Changed
