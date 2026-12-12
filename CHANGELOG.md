@@ -9,6 +9,8 @@ history. Development changes stay under `Unreleased` until release preparation.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-12
+
 ### Fixed
 
 - Timestamp requests now require sponsor and fundraising segments to occur within
