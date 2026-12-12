@@ -1,5 +1,9 @@
 # Repository workflow preferences
 
+- Keep only the current release ZIP and checksum in `dist/`; packaging removes
+  other versioned release artifacts only after the new pair is written successfully.
+  Remove extracted verification folders after their checks are complete.
+
 - Make changes on a short-lived working branch and submit them through a pull request targeting the default branch. Do not commit or push directly to the default branch. Follow the signed commit and validation requirements in `CONTRIBUTING.md`.
 
 - Before pushing a working branch or creating a PR, pause for hands-on testing of new or changed features with the user. Keep changes local until the user confirms manual testing is complete. Automated tests and isolated UI checks supplement this step; they do not replace it.

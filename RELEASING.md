@@ -125,6 +125,11 @@ and documentation files. Tests, scripts, Git metadata, editor files, local logs,
 and environment files are excluded. Packaging refuses uncommitted changes to
 included files.
 
+Treat `dist/` as temporary build output. After creating the ZIP and checksum,
+packaging removes other versioned release ZIPs and checksums from that directory.
+Unrelated files and directories are preserved. Remove extracted verification
+folders when their checks are complete; historical releases remain on GitHub.
+
 Extract the ZIP and run the manual smoke check below. Disable other unpacked
 copies before testing, and refresh YouTube tabs. Once the packaged build passes,
 tag that tested commit from the repository:
